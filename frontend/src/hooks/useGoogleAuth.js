@@ -6,7 +6,7 @@ import { useAuth } from "./useAuth";
 
 export function useGoogleAuth(setError) {
   const [googleLoading, setGoogleLoading] = useState(false);
-  const { signInWithGoogle, isSupabaseConfigured } = useAuth();
+  const { signInWithGoogle, useSupabaseGoogle } = useAuth();
   const navigate = useNavigate();
 
   const startLocalGoogleLogin = useGoogleLogin({
@@ -38,14 +38,21 @@ export function useGoogleAuth(setError) {
       }
     },
     onError: (err) => {
+      const origin =
+        typeof window !== "undefined" ? window.location.origin : "";
       const detail =
-        err?.error_description || err?.error || "Google login failed or was cancelled.";
+        err?.error_description ||
+        err?.error ||
+        "Google OAuth login failed or was cancelled.";
       setError(
-        `${detail} (Make sure this localhost origin is allowed in Google OAuth or use Email sign-in.)`
+        `${detail} Make sure "${origin}" is added to Authorized JavaScript origins in Google Cloud Console (or sign in with Email).`
       );
       setGoogleLoading(false);
     },
-    onNonOAuthError: () => {
+    onNonOAuthError: (err) => {
+      if (err?.type === "popup_failed_to_open") {
+        setError("Google popup was blocked by the browser. Please allow popups and try again.");
+      }
       setGoogleLoading(false);
     },
   });
@@ -54,7 +61,7 @@ export function useGoogleAuth(setError) {
     setError("");
     setGoogleLoading(true);
 
-    if (isSupabaseConfigured) {
+    if (useSupabaseGoogle) {
       signInWithGoogle()
         .then((res) => {
           if (res?.error) {

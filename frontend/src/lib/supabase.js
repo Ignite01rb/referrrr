@@ -282,6 +282,13 @@ const createMockSupabase = () => {
   };
 };
 
+export const supabaseConfig = {
+  url: supabaseUrl || "",
+  anonKey: supabaseAnonKey || "",
+};
+
+export const mockSupabase = createMockSupabase();
+
 export const supabase = isSupabaseConfigured
   ? createClient(supabaseUrl, supabaseAnonKey)
-  : createMockSupabase();
+  : mockSupabase;
