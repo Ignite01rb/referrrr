@@ -121,6 +121,21 @@ const createMockSupabase = () => {
           };
         }
 
+        if (
+          normalizedEmail === "demo@referrr.app" &&
+          password === "demo1234"
+        ) {
+          const demoUser = {
+            id: "test-demo-user",
+            email: "demo@referrr.app",
+            user_metadata: { full_name: "Demo User" },
+            app_metadata: { provider: "test" },
+          };
+          const res = setMockSession(demoUser);
+          notifyListeners("SIGNED_IN", res.data.session);
+          return { data: { user: demoUser, session: res.data.session }, error: null };
+        }
+
         const users = getUsers();
         const existing = users.find((u) => u.email === normalizedEmail);
 

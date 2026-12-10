@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "../hooks/useAuth";
-import { Mail, Lock, ArrowRight, Loader2, Sparkles } from "lucide-react";
+import { Mail, Lock, ArrowRight, Loader2, Sparkles, UserCheck } from "lucide-react";
 import { useGoogleAuth } from "../hooks/useGoogleAuth";
 import Logo from "../components/Logo";
 
@@ -15,9 +15,29 @@ export default function Login() {
   const [isForgotPassword, setIsForgotPassword] = useState(false);
   const [resetEmail, setResetEmail] = useState("");
   const [resetSent, setResetSent] = useState(false);
-  const { signInWithEmail, user, sendPasswordReset, isSupabaseConfigured } = useAuth();
+  const {
+    signInWithEmail,
+    signInAsTestUser,
+    user,
+    sendPasswordReset,
+    isSupabaseConfigured,
+  } = useAuth();
   const { googleLoading, handleGoogleClick } = useGoogleAuth(setError);
   const navigate = useNavigate();
+
+  const handleTestLogin = async () => {
+    setError("");
+    setEmail("demo@referrr.app");
+    setPassword("demo1234");
+    setLoading(true);
+    const { error } = await signInAsTestUser();
+    if (error) {
+      setError(error.message);
+      setLoading(false);
+    } else {
+      navigate("/dashboard", { replace: true });
+    }
+  };
 
   const handleResetPassword = async (e) => {
     e.preventDefault();
@@ -335,6 +355,27 @@ export default function Login() {
                   )}
                 </button>
               </form>
+
+              {/* TEST USER CREDENTIAL */}
+              <div className="mt-5 p-3.5 rounded-xl bg-white/[0.03] border border-white/10 space-y-2.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-gray-400 font-bold uppercase tracking-wider">
+                    Test User
+                  </span>
+                  <span className="text-gray-500 font-mono">
+                    demo@referrr.app / demo1234
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleTestLogin}
+                  disabled={loading || googleLoading}
+                  className="w-full flex items-center justify-center gap-2 bg-white/5 hover:bg-white/10 border border-white/10 text-purple-300 hover:text-white py-2.5 rounded-lg font-semibold text-xs transition-all cursor-pointer disabled:opacity-60"
+                >
+                  <UserCheck size={14} />
+                  <span>Auto Sign In as Test User</span>
+                </button>
+              </div>
             </>
           )}
         </motion.div>

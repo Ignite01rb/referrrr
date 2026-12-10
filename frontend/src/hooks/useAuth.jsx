@@ -232,6 +232,33 @@ export function AuthProvider({ children }) {
     });
   };
 
+  const signInAsTestUser = async () => {
+    const testUser = {
+      sub: "test-demo-user",
+      email: "demo@referrr.app",
+      name: "Demo User",
+      picture: "",
+    };
+    if (!localStorage.getItem("userProfile")) {
+      localStorage.setItem(
+        "userProfile",
+        JSON.stringify({
+          name: "Demo User",
+          role: "Software Engineer",
+          location: "Bangalore, IN",
+          linkedin: "linkedin.com/in/demo-user",
+          bio: "Full-stack developer exploring engineering roles.",
+          skills: ["React", "Node.js", "TypeScript"],
+        })
+      );
+    }
+    const res = mockSupabase.auth.setLocalOAuthUser({
+      ...testUser,
+    });
+    setUser(res.data.user);
+    return res;
+  };
+
   const signOut = async () => {
     localStorage.removeItem("userProfile");
     await mockSupabase.auth.signOut();
@@ -292,6 +319,7 @@ export function AuthProvider({ children }) {
         signInWithEmail,
         signUpWithEmail,
         signInWithGoogle,
+        signInAsTestUser,
         signOut,
         sendPasswordReset,
         updatePassword,
