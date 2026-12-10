@@ -16,8 +16,6 @@ import {
   Briefcase,
   AlertCircle,
   Code,
-  Clock,
-  Coffee,
 } from "lucide-react";
 import AppSidebar from "../components/AppSidebar";
 import Navbar from "../components/Navbar";
@@ -32,14 +30,10 @@ export default function Generate() {
   const [company, setCompany] = useState("");
   const [role, setRole] = useState("");
   const [recipientName, setRecipientName] = useState("");
-  const [jobId, setJobId] = useState("");
-  const [connectionHook, setConnectionHook] = useState("");
-  const [experience, setExperience] = useState("");
   const [highlight, setHighlight] = useState("");
   const [portfolioUrl, setPortfolioUrl] = useState("");
 
   const [type, setType] = useState("referral");
-  const [tone, setTone] = useState("warm");
   const [variantSeed, setVariantSeed] = useState(0);
 
   const [selectedSkills, setSelectedSkills] = useState([]);
@@ -187,12 +181,8 @@ export default function Generate() {
         resumeText,
         skills: selectedSkills,
         recipientName: recipientName.trim(),
-        jobId: jobId.trim(),
-        connectionHook: connectionHook.trim(),
-        experience: experience.trim(),
         highlight: highlight.trim(),
         portfolioUrl: portfolioUrl.trim(),
-        tone,
         variantSeed: nextSeed,
       });
 
@@ -221,8 +211,8 @@ export default function Generate() {
 
   const stepsList = [
     { number: 1, label: "Resume Upload" },
-    { number: 2, label: "Context & Target" },
-    { number: 3, label: "Format & Tone" },
+    { number: 2, label: "Target Details" },
+    { number: 3, label: "Format & Skills" },
     { number: 4, label: "AI Output" },
   ];
 
@@ -230,7 +220,7 @@ export default function Generate() {
     {
       id: "referral",
       title: "Referral Request",
-      desc: "Warm ask to an employee with job ID & proof of work.",
+      desc: "Warm ask to an employee for an application referral.",
       icon: <UserPlus className="w-4 h-4" />,
     },
     {
@@ -251,25 +241,6 @@ export default function Generate() {
       desc: "Direct fit summary tailored for Talent Acquisition.",
       icon: <Briefcase className="w-4 h-4" />,
     },
-    {
-      id: "followup",
-      title: "Follow-up Nudge",
-      desc: "Polite, zero-guilt bump when you haven't heard back.",
-      icon: <Clock className="w-4 h-4" />,
-    },
-    {
-      id: "coffee",
-      title: "Coffee Chat",
-      desc: "Low-pressure 15-min informational chat request.",
-      icon: <Coffee className="w-4 h-4" />,
-    },
-  ];
-
-  const toneOptions = [
-    { id: "warm", label: "Warm & Genuine" },
-    { id: "direct", label: "Crisp & Direct" },
-    { id: "story", label: "Impact-Driven" },
-    { id: "casual", label: "Friendly Peer" },
   ];
 
   const activeText = isTyping ? typed : message || typed;
@@ -388,7 +359,7 @@ export default function Generate() {
                   </motion.div>
                 )}
 
-                {/* STEP 2: PROFILE & TARGET CONTEXT */}
+                {/* STEP 2: PROFILE & TARGET DETAILS */}
                 {step === 2 && (
                   <motion.div
                     key="step-2"
@@ -399,11 +370,11 @@ export default function Generate() {
                   >
                     <div>
                       <h3 className="text-xl font-bold">
-                        Target & Personalization Context
+                        Confirm Target Details
                       </h3>
                       <p className="text-sm text-gray-400 mt-1">
-                        Fill the basics plus any optional details below to make
-                        the draft sound genuinely written by you.
+                        Just the essentials — add a recipient name or key
+                        achievement if you'd like extra personalization.
                       </p>
                     </div>
 
@@ -450,7 +421,7 @@ export default function Generate() {
                             Recipient Name (Optional)
                           </label>
                           <input
-                            placeholder="e.g. Ananya (personalizes greeting)"
+                            placeholder="e.g. Ananya"
                             value={recipientName}
                             onChange={(e) => setRecipientName(e.target.value)}
                             className="w-full glass-input px-4 py-2.5 rounded-xl text-sm"
@@ -458,64 +429,15 @@ export default function Generate() {
                         </div>
                         <div className="space-y-1.5">
                           <label className="text-xs text-gray-400 font-bold uppercase tracking-wider">
-                            Job ID / Posting Link (Optional)
+                            Key Highlight / Note (Optional)
                           </label>
                           <input
-                            placeholder="e.g. REQ-4821 or careers link"
-                            value={jobId}
-                            onChange={(e) => setJobId(e.target.value)}
+                            placeholder="e.g. built a dashboard cutting load time 40%"
+                            value={highlight}
+                            onChange={(e) => setHighlight(e.target.value)}
                             className="w-full glass-input px-4 py-2.5 rounded-xl text-sm"
                           />
                         </div>
-                      </div>
-
-                      <div className="grid sm:grid-cols-2 gap-4">
-                        <div className="space-y-1.5">
-                          <label className="text-xs text-gray-400 font-bold uppercase tracking-wider">
-                            Your Experience (Optional)
-                          </label>
-                          <input
-                            placeholder="e.g. 2+ yrs building React & Node apps"
-                            value={experience}
-                            onChange={(e) => setExperience(e.target.value)}
-                            className="w-full glass-input px-4 py-2.5 rounded-xl text-sm"
-                          />
-                        </div>
-                        <div className="space-y-1.5">
-                          <label className="text-xs text-gray-400 font-bold uppercase tracking-wider">
-                            LinkedIn / Portfolio URL (Optional)
-                          </label>
-                          <input
-                            placeholder="e.g. linkedin.com/in/your-handle"
-                            value={portfolioUrl}
-                            onChange={(e) => setPortfolioUrl(e.target.value)}
-                            className="w-full glass-input px-4 py-2.5 rounded-xl text-sm"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label className="text-xs text-gray-400 font-bold uppercase tracking-wider">
-                          Why Them / Personalization Hook (Optional)
-                        </label>
-                        <input
-                          placeholder="e.g. saw your post on scaling Swiggy's checkout API / fellow college alum"
-                          value={connectionHook}
-                          onChange={(e) => setConnectionHook(e.target.value)}
-                          className="w-full glass-input px-4 py-2.5 rounded-xl text-sm"
-                        />
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label className="text-xs text-gray-400 font-bold uppercase tracking-wider">
-                          Key Achievement / Project Proof (Optional)
-                        </label>
-                        <input
-                          placeholder="e.g. shipped a real-time analytics dashboard that cut page load by 40%"
-                          value={highlight}
-                          onChange={(e) => setHighlight(e.target.value)}
-                          className="w-full glass-input px-4 py-2.5 rounded-xl text-sm"
-                        />
                       </div>
                     </div>
 
@@ -544,7 +466,7 @@ export default function Generate() {
                   </motion.div>
                 )}
 
-                {/* STEP 3: OUTREACH FORMAT, TONE & SKILLS */}
+                {/* STEP 3: OUTREACH FORMAT & SKILLS */}
                 {step === 3 && (
                   <motion.div
                     key="step-3"
@@ -555,26 +477,25 @@ export default function Generate() {
                   >
                     <div>
                       <h3 className="text-xl font-bold">
-                        Outreach Format, Tone & Skills
+                        Outreach Format & Skills
                       </h3>
                       <p className="text-sm text-gray-400 mt-1">
-                        Pick the situation, choose your voice, and highlight
-                        relevant skills.
+                        Choose your outreach type and highlight relevant skills.
                       </p>
                     </div>
 
-                    <div className="grid lg:grid-cols-12 gap-5">
+                    <div className="grid md:grid-cols-2 gap-5">
                       {/* Left: Message Types */}
-                      <div className="lg:col-span-7 space-y-3">
+                      <div className="space-y-3">
                         <label className="text-xs text-gray-400 font-bold uppercase tracking-wider block">
                           Outreach Format
                         </label>
-                        <div className="grid sm:grid-cols-2 gap-2.5">
+                        <div className="grid grid-cols-2 gap-2.5">
                           {outreachTypes.map((o) => (
                             <button
                               key={o.id}
                               onClick={() => setType(o.id)}
-                              className={`p-3.5 rounded-xl text-left border transition-all duration-300 flex flex-col justify-between min-h-[96px] cursor-pointer ${
+                              className={`p-4 rounded-xl text-left border transition-all duration-300 flex flex-col justify-between min-h-[104px] cursor-pointer ${
                                 type === o.id
                                   ? "bg-purple-600/10 border-purple-500 shadow-inner"
                                   : "bg-black/30 border-white/5 hover:border-white/10 hover:bg-white/[0.02]"
@@ -602,67 +523,44 @@ export default function Generate() {
                         </div>
                       </div>
 
-                      {/* Right: Tone + Skills */}
-                      <div className="lg:col-span-5 space-y-4 flex flex-col">
-                        <div className="space-y-2.5">
-                          <label className="text-xs text-gray-400 font-bold uppercase tracking-wider block">
-                            Message Tone
-                          </label>
-                          <div className="grid grid-cols-2 gap-2">
-                            {toneOptions.map((t) => (
-                              <button
-                                key={t.id}
-                                onClick={() => setTone(t.id)}
-                                className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                                  tone === t.id
-                                    ? "bg-purple-600/20 border-purple-500 text-purple-300"
-                                    : "bg-black/30 border-white/5 text-gray-400 hover:border-white/10 hover:text-white"
-                                }`}
-                              >
-                                {t.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
+                      {/* Right: Skills */}
+                      <div className="space-y-3 flex flex-col">
+                        <label className="text-xs text-gray-400 font-bold uppercase tracking-wider">
+                          Highlight Skills
+                        </label>
+                        <div className="flex-1 bg-black/30 border border-white/5 p-4 rounded-xl space-y-3 flex flex-col justify-between min-h-[160px]">
+                          {detectedSkills.length > 0 ? (
+                            <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto pr-1">
+                              {detectedSkills.map((skill, index) => (
+                                <button
+                                  key={index}
+                                  onClick={() => toggleSkill(skill)}
+                                  className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                                    selectedSkills.includes(skill)
+                                      ? "bg-purple-600/25 border-purple-400 text-purple-300"
+                                      : "bg-white/5 border-white/5 text-gray-400 hover:border-white/10"
+                                  }`}
+                                >
+                                  {skill}
+                                </button>
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="text-center py-6 flex flex-col items-center justify-center text-gray-500">
+                              <AlertCircle className="w-5 h-5 mb-1" />
+                              <p className="text-xs">
+                                Add skills below to include them in your draft.
+                              </p>
+                            </div>
+                          )}
 
-                        <div className="space-y-2.5 flex-1 flex flex-col">
-                          <label className="text-xs text-gray-400 font-bold uppercase tracking-wider">
-                            Highlight Skills
-                          </label>
-                          <div className="flex-1 bg-black/30 border border-white/5 p-4 rounded-xl space-y-3 flex flex-col justify-between min-h-[140px]">
-                            {detectedSkills.length > 0 ? (
-                              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pr-1">
-                                {detectedSkills.map((skill, index) => (
-                                  <button
-                                    key={index}
-                                    onClick={() => toggleSkill(skill)}
-                                    className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition cursor-pointer ${
-                                      selectedSkills.includes(skill)
-                                        ? "bg-purple-600/25 border-purple-400 text-purple-300"
-                                        : "bg-white/5 border-white/5 text-gray-400 hover:border-white/10"
-                                    }`}
-                                  >
-                                    {skill}
-                                  </button>
-                                ))}
-                              </div>
-                            ) : (
-                              <div className="text-center py-4 flex flex-col items-center justify-center text-gray-500">
-                                <AlertCircle className="w-5 h-5 mb-1" />
-                                <p className="text-xs">
-                                  Add skills below to include them in your draft.
-                                </p>
-                              </div>
-                            )}
-
-                            <input
-                              placeholder="Type a skill and press Enter to add..."
-                              value={newSkill}
-                              onChange={(e) => setNewSkill(e.target.value)}
-                              onKeyDown={handleAddSkill}
-                              className="w-full bg-black/40 border border-white/5 rounded-lg px-3 py-2 text-xs outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500/20"
-                            />
-                          </div>
+                          <input
+                            placeholder="Type a skill and press Enter to add..."
+                            value={newSkill}
+                            onChange={(e) => setNewSkill(e.target.value)}
+                            onKeyDown={handleAddSkill}
+                            className="w-full bg-black/40 border border-white/5 rounded-lg px-3 py-2 text-xs outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500/20"
+                          />
                         </div>
                       </div>
                     </div>
@@ -777,7 +675,7 @@ export default function Generate() {
                         onClick={() => setStep(3)}
                         className="px-5 py-2.5 bg-white/5 border border-white/5 rounded-xl hover:bg-white/10 transition text-sm font-semibold flex items-center gap-2"
                       >
-                        <ArrowLeft className="w-4 h-4" /> Format & Tone
+                        <ArrowLeft className="w-4 h-4" /> Format & Skills
                       </button>
 
                       {message && (
