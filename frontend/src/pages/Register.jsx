@@ -1,11 +1,11 @@
 // src/pages/Register.jsx
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "../hooks/useAuth";
+import { useGoogleAuth } from "../hooks/useGoogleAuth";
 import { Mail, Lock, User, ArrowRight, Loader2, CheckCircle2, Sparkles, Briefcase, MapPin, FileText } from "lucide-react";
 import { FaLinkedin } from "react-icons/fa";
-import { useGoogleLogin } from "@react-oauth/google";
 import Logo from "../components/Logo";
 
 export default function Register() {
@@ -18,10 +18,16 @@ export default function Register() {
   const [skills, setSkills] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
   const [done, setDone] = useState(false);
-  const { signUpWithEmail, signInWithGoogle } = useAuth();
+  const { signUpWithEmail, user } = useAuth();
+  const { googleLoading, handleGoogleClick } = useGoogleAuth(setError);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (user && !done) {
+      navigate("/dashboard", { replace: true });
+    }
+  }, [user, done, navigate]);
 
   const handleRegister = async (e) => {
     e.preventDefault();
@@ -31,7 +37,9 @@ export default function Register() {
     }
     setError("");
     setLoading(true);
-    const { error } = await signUpWithEmail(email, password);
+    const { data, error } = await signUpWithEmail(email, password, {
+      full_name: name.trim(),
+    });
     if (error) {
       setError(error.message);
       setLoading(false);
@@ -48,51 +56,12 @@ export default function Register() {
         skills: skillList,
       };
       localStorage.setItem("userProfile", JSON.stringify(profileData));
-      setDone(true);
       setLoading(false);
-    }
-  };
-
-  const loginWithGoogle = useGoogleLogin({
-    onSuccess: async (tokenResponse) => {
-      setGoogleLoading(true);
-      setError("");
-      try {
-        const res = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-          headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
-        });
-        if (!res.ok) throw new Error("Failed to fetch Google profile");
-        const googleUser = await res.json();
-        
-        const { error } = await signInWithGoogle(googleUser);
-        if (error) {
-          setError(error.message);
-        } else {
-          navigate("/dashboard");
-        }
-      } catch (err) {
-        setError(err.message || "Google login failed");
-      } finally {
-        setGoogleLoading(false);
+      if (data?.session) {
+        navigate("/dashboard", { replace: true });
+      } else {
+        setDone(true);
       }
-    },
-    onError: (error) => {
-      setError("Google Login failed or was cancelled");
-      setGoogleLoading(false);
-    },
-  });
-
-  const handleGoogleClick = () => {
-    const hasSupabase = import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY;
-    if (hasSupabase) {
-      setGoogleLoading(true);
-      setError("");
-      signInWithGoogle().catch(err => {
-        setError(err.message || "OAuth redirect failed");
-        setGoogleLoading(false);
-      });
-    } else {
-      loginWithGoogle();
     }
   };
 

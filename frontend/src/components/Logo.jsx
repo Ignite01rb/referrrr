@@ -13,9 +13,9 @@ export default function Logo({ size = 32, className = "" }) {
     >
       <defs>
         <linearGradient id="logoGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#c084fc" />
-          <stop offset="50%" stop-color="#818cf8" />
-          <stop offset="100%" stop-color="#6366f1" />
+          <stop offset="0%" stopColor="#c084fc" />
+          <stop offset="50%" stopColor="#818cf8" />
+          <stop offset="100%" stopColor="#6366f1" />
         </linearGradient>
         <filter id="glow" x="-10%" y="-10%" width="120%" height="120%">
           <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#818cf8" floodOpacity="0.4" />

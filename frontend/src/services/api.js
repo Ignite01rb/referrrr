@@ -1,6 +1,6 @@
 // src/services/api.js
 
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
+const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:5001";
 
 /**
  * Call the AI outreach text generation API

@@ -7,6 +7,11 @@ import dotenv from "dotenv";
 import fetch from "node-fetch";
 import multer from "multer";
 import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 import { createRequire } from "module";
 const require = createRequire(import.meta.url);
@@ -21,10 +26,10 @@ async function parsePDF(buffer) {
   else return await pdfModule(buffer);
 }
 
-dotenv.config();
+dotenv.config({ path: path.join(__dirname, ".env") });
 
 const app = express();
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 5001;
 
 // ================== CORS ==================
 const allowedOrigins = [
@@ -33,7 +38,8 @@ const allowedOrigins = [
   process.env.FRONTEND_URL,
 ].filter(Boolean);
 
-const isLocalhost = (origin) => /^https?:\/\/localhost(:\d+)?$/.test(origin);
+const isLocalhost = (origin) =>
+  /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 
 app.use(cors({
   origin: (origin, callback) => {
@@ -47,7 +53,7 @@ app.use(express.json());
 
 // ================== MULTER ==================
 const upload = multer({
-  dest: "uploads/",
+  dest: path.join(__dirname, "uploads/"),
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     if (file.mimetype === "application/pdf") cb(null, true);
@@ -117,14 +123,12 @@ function extractResumeContext(resumeText) {
   const hasPhD = /ph\.?d/i.test(text);
   const degree = hasPhD ? "PhD" : hasMS ? "Master's" : hasBS ? "Bachelor's" : null;
 
-  // Detect notable achievements
+  // Detect notable achievements & impact bullets
   const achievementPatterns = [
-    /improved.*?by\s+\d+%/i,
-    /reduced.*?by\s+\d+%/i,
-    /increased.*?by\s+\d+%/i,
-    /built.*?(serving|handling)\s+[\d,]+/i,
-    /led\s+(a\s+)?team/i,
-    /launched\s+\w+/i,
+    /(?:improved|reduced|increased|boosted|cut|sped up).*?\b\d+[%x]/i,
+    /(?:built|architected|designed|scaled).*?(?:serving|handling|supporting)\s+[\d,]+/i,
+    /led\s+(?:a\s+)?(?:team|migration|project|launch)[^\n.;]*/i,
+    /(?:launched|shipped|deployed)\s+[^\n.;]{5,60}/i,
   ];
   const achievements = [];
   for (const pattern of achievementPatterns) {
@@ -133,7 +137,13 @@ function extractResumeContext(resumeText) {
     if (achievements.length >= 2) break;
   }
 
-  return { experienceLevel, companies: companies.slice(0, 2), degree, achievements };
+  return {
+    years,
+    experienceLevel,
+    companies: companies.slice(0, 2),
+    degree,
+    achievements,
+  };
 }
 
 // ================== 📄 RESUME UPLOAD ==================
@@ -202,27 +212,147 @@ function localExtractResume(resumeText) {
   return { name, skills: matchedSkills, role };
 }
 
-function localGenerateAI({ company, role, type, name, skills }) {
-  const skillsList = skills?.length ? skills.slice(0, 3).join(", ") : "modern web technologies";
-  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+function formatSkillList(skills) {
+  if (!skills?.length) return "software engineering";
+  if (skills.length === 1) return skills[0];
+  if (skills.length === 2) return `${skills[0]} and ${skills[1]}`;
+  return `${skills.slice(0, -1).join(", ")}, and ${skills[skills.length - 1]}`;
+}
+
+function normalizeSentenceFragment(text) {
+  return (text || "").trim().replace(/[.]+$/, "");
+}
+
+function localGenerateAI({
+  company,
+  role,
+  type = "referral",
+  name,
+  skills,
+  resumeText = "",
+  recipientName = "",
+  jobId = "",
+  connectionHook = "",
+  experience = "",
+  highlight = "",
+  portfolioUrl = "",
+  tone = "warm",
+  variantSeed,
+}) {
+  const ctx = extractResumeContext(resumeText);
+  const skillsList = formatSkillList(skills?.slice(0, 4));
+  const cleanRecipient = recipientName.trim();
+  const cleanHook = normalizeSentenceFragment(connectionHook);
+  const cleanExp = normalizeSentenceFragment(experience);
+  const cleanHighlight = normalizeSentenceFragment(
+    highlight || ctx.achievements[0] || ""
+  );
+  const cleanJobId = jobId.trim();
+  const cleanPortfolio = portfolioUrl.trim();
+
+  const greeting = cleanRecipient
+    ? tone === "casual"
+      ? `Hey ${cleanRecipient},`
+      : `Hi ${cleanRecipient},`
+    : tone === "casual"
+    ? "Hey there,"
+    : "Hi,";
+
+  const hookLine = cleanHook
+    ? `${cleanHook.charAt(0).toUpperCase()}${cleanHook.slice(1)} — which is what prompted me to reach out.`
+    : `I've been following what your team at ${company} is shipping and wanted to reach out directly.`;
+
+  const expPhrase = cleanExp
+    ? `with ${cleanExp} working with ${skillsList}`
+    : ctx.companies.length
+    ? `previously at ${ctx.companies[0]} with hands-on experience in ${skillsList}`
+    : `with hands-on experience in ${skillsList}`;
+
+  const proofLine = cleanHighlight
+    ? `Most recently, I ${cleanHighlight.charAt(0).toLowerCase()}${cleanHighlight.slice(1)}.`
+    : "";
+
+  const jobRef = cleanJobId
+    ? /^https?:\/\//i.test(cleanJobId)
+      ? ` (${cleanJobId})`
+      : ` (Req/Job ID: ${cleanJobId})`
+    : "";
+
+  const linkFooter = cleanPortfolio ? `\nProfile / work: ${cleanPortfolio}` : "";
+
+  const signOff =
+    tone === "direct"
+      ? `Thanks,\n${name}`
+      : tone === "casual"
+      ? `Cheers,\n${name}`
+      : `Best,\n${name}`;
+
+  const pickVariant = (options) => {
+    const idx =
+      typeof variantSeed === "number"
+        ? Math.abs(variantSeed) % options.length
+        : Math.floor(Math.random() * options.length);
+    return options[idx];
+  };
 
   if (type === "linkedin") {
-    return pick([
-      `Hi! I came across your profile and noticed your work at ${company} — really interesting stuff. I'm a ${role} working with ${skillsList} and would love to connect. ${pick(["Thanks!", "Hope to chat soon!", `Best, ${name}`])}`,
-      `Hey! I follow ${company}'s engineering work closely and your profile stood out. I'm ${name}, a ${role} with experience in ${skillsList}. Would love to add you to my network!`,
-    ]);
+    const shortHook = cleanHook
+      ? `${cleanHook}`
+      : `your work on the ${role} side at ${company}`;
+    const variants = [
+      `${greeting} I noticed ${shortHook} and it really stood out. I'm ${name}, a ${role} working with ${skillsList}. Would love to connect and follow your work!`,
+      `${greeting} I'm exploring ${role} roles at ${company} and came across your profile. I've been building with ${skillsList} — would be great to connect here! — ${name}`,
+      `${greeting} Really admire what ${company} has been building lately. I'm a ${role} focused on ${skillsList} and would love to add you to my network. Thanks! — ${name}`,
+    ];
+    let note = pickVariant(variants);
+    if (note.length > 295) {
+      note = `${greeting} Exploring ${role} roles at ${company} (${skillsList}). Would love to connect! — ${name}`.slice(0, 295);
+    }
+    return note;
   }
 
   if (type === "cold") {
-    return `Hi,\n\nI've been following ${company}'s work for a while and I'm genuinely excited by the direction you're taking — especially on the engineering side.\n\nI'm ${name}, a ${role} with hands-on experience in ${skillsList}. I've built projects in similar domains and think my background could be a real fit for your team.\n\nWould you be open to a quick 15-minute chat? Happy to share my portfolio or resume.\n\nBest,\n${name}`;
+    const variants = [
+      `${greeting}\n\n${hookLine}\n\nI'm ${name}, a ${role} ${expPhrase}.${proofLine ? ` ${proofLine}` : ""} I'm really interested in joining ${company} as a ${role}${jobRef} and think my background maps closely to what your team needs.\n\nWould you be open to a quick 15-minute chat next week? Happy to share my resume.${linkFooter}\n\n${signOff}`,
+      `${greeting}\n\nI'll keep this brief — ${hookLine} I'm currently looking at ${role} opportunities at ${company}${jobRef}.\n\nAs a ${role} ${expPhrase}, I enjoy shipping practical, high-impact work.${proofLine ? ` ${proofLine}` : ""}\n\nCould we set up a short call to see if there's a fit on your team?${linkFooter}\n\nThanks for your time,\n${name}`,
+      `${greeting}\n\nI noticed ${company} is growing its ${role} team${jobRef} and wanted to introduce myself. I'm ${name}, a ${role} ${expPhrase}.${proofLine ? ` ${proofLine}` : ""}\n\nIf you're open to it, I'd love to grab 10–15 minutes to learn what your team is prioritizing right now and share how I can help.${linkFooter}\n\n${signOff}`,
+    ];
+    return pickVariant(variants);
   }
 
   if (type === "hr") {
-    return `Hi,\n\nI'm reaching out about the ${role} opening at ${company}. I'm ${name}, a ${role} experienced in ${skillsList}, and I'm genuinely excited about this opportunity.\n\nI'd love to discuss how my background aligns with what your team is building. Could we schedule a brief call?\n\nThank you for your time!\n\nBest,\n${name}`;
+    const variants = [
+      `${greeting}\n\nI'm reaching out regarding the ${role} opening at ${company}${jobRef}. I'm ${name}, a ${role} ${expPhrase}.${proofLine ? ` ${proofLine}` : ""}\n\nI've already submitted my application and would love to connect for a brief screen if my background aligns with what you're hiring for.${linkFooter}\n\nThank you for your time!\n\n${signOff}`,
+      `${greeting}\n\nI saw the ${role} role at ${company}${jobRef} and wanted to share a quick note on why I'd be a strong match. I'm ${name}, a ${role} ${expPhrase}.${proofLine ? ` ${proofLine}` : ""}\n\nWould you be open to a quick chat about the role and next steps?${linkFooter}\n\nAppreciate your time,\n${name}`,
+      `${greeting}\n\nI'm exploring the ${role} position at ${company}${jobRef} and wanted to reach out directly. My background is ${expPhrase}.${proofLine ? ` ${proofLine}` : ""}\n\nHappy to send over my resume or jump on an intro call whenever convenient.${linkFooter}\n\n${signOff}`,
+    ];
+    return pickVariant(variants);
+  }
+
+  if (type === "followup") {
+    const variants = [
+      `${greeting}\n\nJust floating this back up in case my last note got buried — totally understand how busy things get at ${company}.\n\nI'm still very excited about the ${role} role${jobRef}.${proofLine ? ` Since reaching out, I also ${cleanHighlight.charAt(0).toLowerCase()}${cleanHighlight.slice(1)}.` : ` My core focus remains ${skillsList}.`}\n\nNo pressure at all, just wanted to reiterate my interest if you have a spare minute.${linkFooter}\n\nThanks again,\n${name}`,
+      `${greeting}\n\nHope your week is going well! Wanted to send a quick follow-up regarding the ${role} opening at ${company}${jobRef}.\n\nI'm a ${role} ${expPhrase} and would still be thrilled to chat or be considered if the team is still reviewing candidates.${linkFooter}\n\nAppreciate your time either way!\n\n${signOff}`,
+      `${greeting}\n\nCircling back briefly on my earlier note about the ${role} position at ${company}${jobRef}. Know your inbox is probably packed, so keeping this short — happy to share my resume or answer any questions if the role is still open.${linkFooter}\n\n${signOff}`,
+    ];
+    return pickVariant(variants);
+  }
+
+  if (type === "coffee") {
+    const variants = [
+      `${greeting}\n\n${hookLine}\n\nI'm ${name}, a ${role} ${expPhrase}, and I'm exploring teams like ${company} for my next step. I'm not asking for a job right away — I'd genuinely love to hear what working on your team looks like day-to-day and any advice you'd share.\n\nWould you be open to a quick 15-minute virtual coffee sometime next week?${linkFooter}\n\n${signOff}`,
+      `${greeting}\n\nI've been learning more about how ${company} builds its ${role} org, and your background really stood out.${cleanHook ? ` (${cleanHook}.)` : ""}\n\nI'm ${name} (${expPhrase}). If you ever have 15 minutes for a quick chat about your experience at ${company} and what you look for in engineers, I'd really appreciate it!${linkFooter}\n\nThanks so much,\n${name}`,
+    ];
+    return pickVariant(variants);
   }
 
   // referral (default)
-  return `Hi,\n\nMy name is ${name} and I'm a ${role} with experience in ${skillsList}. I noticed you work at ${company} and wanted to reach out — I'm very interested in the ${role} role there and would be incredibly grateful for a referral if you think I'd be a good fit.\n\nI'll keep this brief — happy to share my resume or portfolio. Even any tips on the process would mean a lot.\n\nThanks so much!\n\nBest,\n${name}`;
+  const variants = [
+    `${greeting}\n\n${hookLine} I'm ${name}, a ${role} ${expPhrase}.${proofLine ? ` ${proofLine}` : ""}\n\nI noticed the ${role} opening at ${company}${jobRef} and it aligns really closely with what I've been building. If you're comfortable after glancing at my background, I'd be super grateful for a referral — or even any quick tips on the team.${linkFooter}\n\nThanks so much!\n\n${signOff}`,
+    `${greeting}\n\nI hope things are going well at ${company}! ${cleanHook ? `${cleanHook.charAt(0).toUpperCase()}${cleanHook.slice(1)}, and I saw` : "I came across"} the ${role} role${jobRef} on your team.\n\nI'm ${name}, a ${role} ${expPhrase}.${proofLine ? ` ${proofLine}` : ""} I know referrals carry real weight, so I'm happy to share my resume first so you can see if I'd be a solid fit.\n\nWould you be open to referring me or chatting briefly?${linkFooter}\n\nAppreciate it,\n${name}`,
+    `${greeting}\n\nQuick note — I'm applying for the ${role} position at ${company}${jobRef} and noticed your work there. I'm ${name}, a ${role} ${expPhrase}.${proofLine ? ` ${proofLine}` : ""}\n\nIf my profile looks relevant, would you be open to putting in a referral for me? Happy to send a 2-line blurb + resume to make it effortless on your end.${linkFooter}\n\nThanks for considering,\n${name}`,
+  ];
+  return pickVariant(variants);
 }
 
 // ================== 🧠 EXTRACT FROM RESUME ==================
@@ -272,27 +402,61 @@ ${resumeText.slice(0, 3000)}`;
 // ================== 🤖 GENERATE AI ==================
 app.post("/generate-ai", async (req, res) => {
   try {
-    const { company, role, type, name, resumeText, skills } = req.body;
+    const {
+      company,
+      role,
+      type = "referral",
+      name,
+      resumeText = "",
+      skills = [],
+      recipientName = "",
+      jobId = "",
+      connectionHook = "",
+      experience = "",
+      highlight = "",
+      portfolioUrl = "",
+      tone = "warm",
+      variantSeed,
+    } = req.body;
 
     if (!company || !role || !name) {
       return res.status(400).json({ error: "company, role and name are required" });
     }
 
+    const genParams = {
+      company,
+      role,
+      type,
+      name,
+      resumeText,
+      skills,
+      recipientName,
+      jobId,
+      connectionHook,
+      experience,
+      highlight,
+      portfolioUrl,
+      tone,
+      variantSeed,
+    };
+
     if (!process.env.GROQ_API_KEY) {
-      return res.json({ message: localGenerateAI({ company, role, type, name, skills }) });
+      return res.json({ message: localGenerateAI(genParams) });
     }
 
     // Extract rich context from resume
     const ctx = extractResumeContext(resumeText || "");
-    const skillLine = skills?.length ? skills.slice(0, 4).join(", ") : "software engineering";
-    const achievementLine = ctx.achievements.length
-      ? `Notable: ${ctx.achievements.join("; ")}`
+    const skillLine = skills?.length ? skills.slice(0, 5).join(", ") : "software engineering";
+    const achievementLine = highlight
+      ? `Key achievement / project: ${highlight}`
+      : ctx.achievements.length
+      ? `Notable from resume: ${ctx.achievements.join("; ")}`
       : "";
     const companyLine = ctx.companies.length
       ? `Previously at: ${ctx.companies.join(", ")}`
       : "";
     const degreeLine = ctx.degree ? `Education: ${ctx.degree}` : "";
-    const shortResume = (resumeText || "").slice(0, 1200);
+    const shortResume = (resumeText || "").slice(0, 1400);
 
     // Banned phrases to keep messages human
     const bannedPhrases = [
@@ -313,9 +477,9 @@ app.post("/generate-ai", async (req, res) => {
     const systemPrompt = `You are a professional ghostwriter who writes job outreach messages that sound like they're from a real human — not a template, not a bot.
 
 Your writing is:
-- Conversational but professional
-- Specific (uses real details from the candidate's background)
-- Confident without being arrogant
+- Conversational, grounded, and genuine
+- Specific (uses real details: recipient name, hook, job ID, achievements, skills, portfolio if provided)
+- Confident without being arrogant or desperate
 - Direct and concise — no fluff, no filler
 
 You NEVER use these phrases: ${bannedPhrases}
@@ -323,78 +487,99 @@ You NEVER start with "I hope" or generic openers.
 You write in first person as the candidate.
 You return ONLY the final message — no subject line, no explanation, no quotes around it.`;
 
+    const recipientLabel = recipientName ? recipientName : "someone at " + company;
+
     const typePrompts = {
-      referral: `Write a referral request message from ${name} to an employee at ${company}.
+      referral: `Write a referral request message from ${name} to ${recipientLabel} at ${company}.
 
-Goal: Ask them (warmly but directly) if they'd be willing to refer ${name} for a ${role} position.
-
-Key rules:
-- Sound like you already know the tech scene, not like a stranger begging
-- Mention 1-2 specific skills naturally (not as a list dump)
-- Keep it under 120 words
-- End with your name
-- Make it feel like it was written by a real person in 3 minutes, not generated`,
-
-      cold: `Write a cold outreach email from ${name} to someone at ${company}.
-
-Goal: Express genuine interest in joining ${company} as a ${role} and open a conversation.
+Goal: Warmly and respectfully ask if they'd be open to referring ${name} for the ${role} role${jobId ? ` (Job ID/Link: ${jobId})` : ""}, making it effortless for them to say yes or give quick feedback.
 
 Key rules:
-- Open with something specific about ${company} (their product, engineering culture, or growth)
-- Mention skills naturally — don't list them
-- Ask for a specific action (15 min call, coffee chat, etc.)
-- Under 150 words
-- No subject line needed`,
+- Greet ${recipientName ? recipientName : "them"} naturally ("Hi ${recipientName || ""},")
+- If a personalization hook is given, weave it in naturally at the start
+- Mention 1-2 specific skills and the concrete achievement/project naturally
+- Keep it under 130 words and end with ${name}`,
 
-      linkedin: `Write a LinkedIn connection request note from ${name} to someone at ${company}.
+      cold: `Write a cold outreach email from ${name} to ${recipientLabel} at ${company}.
 
-Goal: Get them to accept the connection.
-
-Key rules:
-- Max 60 words (LinkedIn limit)
-- Sound human — like you actually looked at their profile
-- Don't be needy or generic
-- One specific reason you're reaching out`,
-
-      hr: `Write a message from ${name} to an HR person at ${company} about a ${role} opening.
-
-Goal: Express interest and get a response.
+Goal: Express genuine interest in joining ${company} as a ${role}${jobId ? ` (${jobId})` : ""} and ask for a brief 15-minute chat.
 
 Key rules:
-- Under 120 words
-- Reference the specific role
-- Highlight 1-2 skills that fit ${role}
-- End with a clear ask (call, interview, etc.)
-- Professional but warm tone`,
+- Open with the personalization hook or something specific about ${company}
+- Mention skills + concrete proof/achievement naturally
+- Ask for a specific low-friction action (15-min chat)
+- Under 150 words, no subject line`,
+
+      linkedin: `Write a LinkedIn connection request note from ${name} to ${recipientLabel} at ${company}.
+
+Goal: Get them to accept the connection request genuinely.
+
+Key rules:
+- STRICTLY under 280 characters total (LinkedIn 300-char limit)
+- Sound like a real person who looked at their profile or work
+- Mention 1-2 skills or why connecting`,
+
+      hr: `Write a direct message from ${name} to a recruiter / HR person (${recipientName || "recruiter"}) at ${company} about the ${role} opening${jobId ? ` (${jobId})` : ""}.
+
+Goal: Highlight clear role fit and get an intro screen.
+
+Key rules:
+- Under 125 words
+- Reference the role${jobId ? " and job ID" : ""} clearly
+- Highlight relevant experience, 1-2 skills, and concrete impact
+- End with a polite, clear CTA`,
+
+      followup: `Write a polite, zero-guilt follow-up message from ${name} to ${recipientLabel} at ${company} regarding the ${role} role${jobId ? ` (${jobId})` : ""}.
+
+Goal: Gently bump the conversation without sounding pushy or needy.
+
+Key rules:
+- Under 100 words
+- Acknowledge they are busy
+- Reiterate 1 quick value point or update
+- Give an easy out ("no pressure at all")`,
+
+      coffee: `Write a genuine informational / coffee chat request from ${name} to ${recipientLabel} at ${company}.
+
+Goal: Ask for a 15-minute chat to learn about their team and experience at ${company} (without asking for a job directly).
+
+Key rules:
+- Under 115 words
+- Lead with why you're reaching out to them specifically
+- Show brief relevant background (${role} / ${skillLine})
+- Clear low-pressure 15-minute ask`,
     };
 
     const basePrompt = typePrompts[type] || typePrompts.referral;
 
-    // Pick a random tone variation to avoid repetition
-    const toneVariations = [
-      "Write with a tone that's direct and confident.",
-      "Write with a tone that's warm and genuinely enthusiastic.",
-      "Write with a tone that's humble but competent.",
-      "Write with a tone that's straightforward — get to the point fast.",
-      "Write with a tone that shows personality — slightly casual but still professional.",
-    ];
-    const tone = toneVariations[Math.floor(Math.random() * toneVariations.length)];
+    const toneMap = {
+      warm: "Write with a warm, genuinely enthusiastic, human tone.",
+      direct: "Write with a crisp, direct, high-signal tone — respect their time and get to the point fast.",
+      story: "Write with an impact-driven tone — foreground concrete results, projects, and metrics.",
+      casual: "Write with a friendly, slightly conversational peer-to-peer tone while staying respectful.",
+    };
+    const toneInstruction = toneMap[tone] || toneMap.warm;
 
     const userPrompt = `${basePrompt}
 
-Candidate Profile:
-- Name: ${name}
+Candidate & Target Context:
+- Candidate Name: ${name}
+${recipientName ? `- Recipient Name: ${recipientName}` : ""}
+- Target Company: ${company}
 - Role applying for: ${role}
+${jobId ? `- Job ID / Posting Link: ${jobId}` : ""}
+${connectionHook ? `- Personalization / Why reaching out to them: ${connectionHook}` : ""}
+- Experience / Level: ${experience || ctx.experienceLevel}
 - Top skills: ${skillLine}
-- Experience level: ${ctx.experienceLevel}
 ${companyLine ? `- ${companyLine}` : ""}
 ${degreeLine ? `- ${degreeLine}` : ""}
 ${achievementLine ? `- ${achievementLine}` : ""}
+${portfolioUrl ? `- LinkedIn / Portfolio URL: ${portfolioUrl}` : ""}
 
 Resume excerpt:
 ${shortResume || "Not provided"}
 
-Tone direction: ${tone}
+Tone direction: ${toneInstruction}
 
 Write the message now:`;
 
@@ -413,7 +598,7 @@ Write the message now:`;
 
     if (!text || text.length < 30) {
       console.warn("Groq failed after retries, using local fallback");
-      return res.json({ message: localGenerateAI({ company, role, type, name, skills }) });
+      return res.json({ message: localGenerateAI(genParams) });
     }
 
     // Clean up output

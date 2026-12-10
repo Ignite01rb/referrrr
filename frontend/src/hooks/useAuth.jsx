@@ -1,61 +1,84 @@
 // src/hooks/useAuth.jsx
-import { createContext, useContext, useEffect, useState } from 'react'
-import { supabase } from '../lib/supabase'
+import { createContext, useContext, useEffect, useState } from "react";
+import { supabase, isSupabaseConfigured } from "../lib/supabase";
 
-const AuthContext = createContext({})
+const AuthContext = createContext({});
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState(null);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null)
-      setLoading(false)
-    })
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null)
-    })
-    return () => subscription.unsubscribe()
-  }, [])
+    let mounted = true;
+
+    supabase.auth
+      .getSession()
+      .then(({ data, error }) => {
+        if (!mounted) return;
+        if (error) {
+          console.error("Supabase getSession error:", error.message);
+          setAuthError(error.message);
+        }
+        setUser(data?.session?.user ?? null);
+      })
+      .catch((err) => {
+        if (!mounted) return;
+        console.error("Auth initialization failed:", err);
+        setAuthError(err?.message || "Failed to connect to auth service");
+        setUser(null);
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!mounted) return;
+      setUser(session?.user ?? null);
+      setLoading(false);
+    });
+
+    return () => {
+      mounted = false;
+      subscription?.unsubscribe();
+    };
+  }, []);
 
   const signInWithEmail = (email, password) =>
-    supabase.auth.signInWithPassword({ email, password })
+    supabase.auth.signInWithPassword({ email, password });
 
-  const signUpWithEmail = (email, password) =>
-    supabase.auth.signUp({ email, password })
+  const signUpWithEmail = (email, password, metadata = {}) =>
+    supabase.auth.signUp({
+      email,
+      password,
+      options: { data: metadata },
+    });
 
   const signInWithGoogle = async (googleUser) => {
-    if (googleUser) {
-      const hasSupabase = import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY;
-      if (!hasSupabase) {
-        const user = {
-          id: googleUser.sub || "mock-google-uuid",
-          email: googleUser.email,
-          user_metadata: {
-            full_name: googleUser.name,
-            avatar_url: googleUser.picture
-          }
-        };
+    if (!isSupabaseConfigured && googleUser) {
+      if (!localStorage.getItem("userProfile")) {
         const profileData = {
-          name: googleUser.name,
+          name: googleUser.name || googleUser.email?.split("@")[0] || "User",
           role: "Software Engineer",
           location: "Remote",
           linkedin: "",
-          bio: `Hi, I am ${googleUser.name}, a professional developer.`,
+          bio: `Hi, I am ${googleUser.name || "a developer"}, a professional developer.`,
           skills: ["React", "Node.js", "JavaScript"],
-          avatar_url: googleUser.picture
+          avatar_url: googleUser.picture || "",
         };
         localStorage.setItem("userProfile", JSON.stringify(profileData));
-        localStorage.setItem("referrr_mock_session", JSON.stringify({ user, expires_at: Date.now() + 3600 * 1000 }));
-        setUser(user);
-        return { error: null };
+      }
+
+      if (typeof supabase.auth.setLocalOAuthUser === "function") {
+        return supabase.auth.setLocalOAuthUser(googleUser);
       }
     }
 
     return supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: window.location.origin + '/dashboard' }
+      provider: "google",
+      options: { redirectTo: window.location.origin + "/dashboard" },
     });
   };
 
@@ -64,31 +87,32 @@ export function AuthProvider({ children }) {
     return supabase.auth.signOut();
   };
 
-  const sendPasswordReset = async (email) => {
-    const hasSupabase = import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY;
-    if (!hasSupabase) {
-      console.warn("⚠️ Resetting password in mock mode. Returning success.");
-      return { error: null };
-    }
-    return supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: window.location.origin + '/reset-password',
+  const sendPasswordReset = (email) =>
+    supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin + "/reset-password",
     });
-  };
 
-  const updatePassword = async (newPassword) => {
-    const hasSupabase = import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY;
-    if (!hasSupabase) {
-      console.warn("⚠️ Updating password in mock mode. Returning success.");
-      return { error: null };
-    }
-    return supabase.auth.updateUser({ password: newPassword });
-  };
+  const updatePassword = (newPassword) =>
+    supabase.auth.updateUser({ password: newPassword });
 
   return (
-    <AuthContext.Provider value={{ user, loading, signInWithEmail, signUpWithEmail, signInWithGoogle, signOut, sendPasswordReset, updatePassword }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        authError,
+        isSupabaseConfigured,
+        signInWithEmail,
+        signUpWithEmail,
+        signInWithGoogle,
+        signOut,
+        sendPasswordReset,
+        updatePassword,
+      }}
+    >
       {!loading && children}
     </AuthContext.Provider>
-  )
+  );
 }
 
-export const useAuth = () => useContext(AuthContext)
+export const useAuth = () => useContext(AuthContext);

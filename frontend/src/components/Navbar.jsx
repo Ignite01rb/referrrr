@@ -73,12 +73,14 @@ export default function Navbar({ onSearch, title = "Dashboard" }) {
   }, []);
 
   const displayName = user?.user_metadata?.full_name || user?.email || "User";
-  const initials = displayName
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
+  const initials =
+    displayName
+      .split(" ")
+      .filter(Boolean)
+      .map((n) => n[0])
+      .join("")
+      .toUpperCase()
+      .slice(0, 2) || "U";
 
   return (
     <header className="sticky top-0 z-30 bg-[#030712]/75 backdrop-blur-xl border-b border-white/5 px-8 py-4 flex justify-between items-center select-none">

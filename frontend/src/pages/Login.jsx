@@ -3,8 +3,8 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "../hooks/useAuth";
-import { Mail, Lock, ArrowRight, Loader2, Sparkles, Check } from "lucide-react";
-import { useGoogleLogin } from "@react-oauth/google";
+import { Mail, Lock, ArrowRight, Loader2, Sparkles } from "lucide-react";
+import { useGoogleAuth } from "../hooks/useGoogleAuth";
 import Logo from "../components/Logo";
 
 export default function Login() {
@@ -12,11 +12,11 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
   const [isForgotPassword, setIsForgotPassword] = useState(false);
   const [resetEmail, setResetEmail] = useState("");
   const [resetSent, setResetSent] = useState(false);
-  const { signInWithEmail, signInWithGoogle, user, sendPasswordReset } = useAuth();
+  const { signInWithEmail, user, sendPasswordReset, isSupabaseConfigured } = useAuth();
+  const { googleLoading, handleGoogleClick } = useGoogleAuth(setError);
   const navigate = useNavigate();
 
   const handleResetPassword = async (e) => {
@@ -35,61 +35,18 @@ export default function Login() {
 
   useEffect(() => {
     if (user) navigate("/dashboard", { replace: true });
-  }, [user]);
+  }, [user, navigate]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
-    setError(""); 
+    setError("");
     setLoading(true);
     const { error } = await signInWithEmail(email, password);
     if (error) {
       setError(error.message);
       setLoading(false);
     } else {
-      navigate("/dashboard");
-    }
-  };
-
-  const loginWithGoogle = useGoogleLogin({
-    onSuccess: async (tokenResponse) => {
-      setGoogleLoading(true);
-      setError("");
-      try {
-        const res = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-          headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
-        });
-        if (!res.ok) throw new Error("Failed to fetch Google profile");
-        const googleUser = await res.json();
-        
-        const { error } = await signInWithGoogle(googleUser);
-        if (error) {
-          setError(error.message);
-        } else {
-          navigate("/dashboard");
-        }
-      } catch (err) {
-        setError(err.message || "Google login failed");
-      } finally {
-        setGoogleLoading(false);
-      }
-    },
-    onError: (error) => {
-      setError("Google Login failed or was cancelled");
-      setGoogleLoading(false);
-    },
-  });
-
-  const handleGoogleClick = () => {
-    const hasSupabase = import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY;
-    if (hasSupabase) {
-      setGoogleLoading(true);
-      setError("");
-      signInWithGoogle().catch(err => {
-        setError(err.message || "OAuth redirect failed");
-        setGoogleLoading(false);
-      });
-    } else {
-      loginWithGoogle();
+      navigate("/dashboard", { replace: true });
     }
   };
 
@@ -184,10 +141,19 @@ export default function Login() {
                     <p className="text-xs text-gray-400">
                       We've sent a password reset link to <span className="text-white font-semibold">{resetEmail}</span>.
                     </p>
-                    {!(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY) && (
-                      <p className="text-[11px] text-purple-300 mt-3 border-t border-purple-500/10 pt-2 font-medium">
-                        *Running in mock mode. You can now use any password or go back to login.*
-                      </p>
+                    {!isSupabaseConfigured && (
+                      <div className="mt-3 border-t border-purple-500/10 pt-2 space-y-2">
+                        <p className="text-[11px] text-purple-300 font-medium">
+                          *Running in local fallback mode. Click below to set a new password directly.*
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => navigate("/reset-password")}
+                          className="text-xs font-bold text-purple-400 hover:text-purple-300 underline"
+                        >
+                          Open Reset Password Page →
+                        </button>
+                      </div>
                     )}
                   </div>
                   

@@ -43,12 +43,14 @@ export default function AppSidebar() {
 
   // Get initials from email or user metadata
   const displayName = user?.user_metadata?.full_name || user?.email || "User";
-  const initials = displayName
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
+  const initials =
+    displayName
+      .split(" ")
+      .filter(Boolean)
+      .map((n) => n[0])
+      .join("")
+      .toUpperCase()
+      .slice(0, 2) || "U";
   const shortName = displayName.includes(" ")
     ? displayName
     : displayName.split("@")[0];
